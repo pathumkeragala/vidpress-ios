@@ -1,0 +1,160 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FFMPEGKIT_VERSION: v9.0.2
+  FFMPEGKIT_VARIANT: gpl
+
+jobs:
+  test:
+    name: Unit tests (iOS Simulator)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate project (without FFmpeg frameworks)
+        run: |
+          # The FFmpeg XCFrameworks are device-only; the simulator job compiles the app
+          # against the `canImport(ffmpegkit)` fallback instead.
+          sed -i '' '/# ffmpeg$/d' project.yml
+          xcodegen generate
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Using simulator $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: |
+          xcodebuild test -quiet \
+            -project VidPress.xcodeproj \
+            -scheme VidPressCore \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -resultBundlePath build/TestResults.xcresult \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Compile app for simulator
+        run: |
+          xcodebuild build -quiet \
+            -project VidPress.xcodeproj \
+            -scheme VidPress \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: build/TestResults.xcresult
+          if-no-files-found: ignore
+
+  build-ipa:
+    name: Build FFmpegKitNext + unsigned IPA
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Compute FFmpegKit cache key
+        id: key
+        run: |
+          FLAGS=$(./scripts/build-ffmpegkit.sh --print-flags)
+          XCODE=$(xcodebuild -version | head -n1 | tr -d ' ')
+          HASH=$(printf '%s|%s|%s' "$FLAGS" "$XCODE" "$(shasum -a 256 scripts/build-ffmpegkit.sh)" | shasum -a 256 | cut -c1-16)
+          echo "Flags: $FLAGS ($XCODE)"
+          echo "key=ffmpegkit-next-${FFMPEGKIT_VERSION}-${FFMPEGKIT_VARIANT}-${HASH}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore FFmpegKit XCFrameworks
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: Frameworks
+          key: ${{ steps.key.outputs.key }}
+
+      - name: Install FFmpegKit build prerequisites
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install autoconf automake libtool pkg-config gettext cmake bison meson ninja \
+            nasm yasm gperf ragel texinfo autogen wget gnu-sed xz || true
+          {
+            echo "$(brew --prefix gettext)/bin"
+            echo "$(brew --prefix bison)/bin"
+            echo "$(brew --prefix texinfo)/bin"
+          } >> "$GITHUB_PATH"
+          {
+            echo "ACLOCAL_PATH=$(brew --prefix gettext)/share/aclocal:$(brew --prefix)/share/aclocal"
+            echo "SED=$(brew --prefix gnu-sed)/bin/gsed"
+          } >> "$GITHUB_ENV"
+          echo "export DEVELOPER_DIR=$(xcode-select -p)" > ~/.xcode.for.ffmpeg.kit.sh
+
+      - name: Build FFmpegKitNext from source (ios-arm64, GPL)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ./scripts/build-ffmpegkit.sh
+
+      - name: List XCFrameworks
+        run: ls -la Frameworks
+
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Archive (unsigned)
+        run: |
+          xcodebuild archive -quiet \
+            -project VidPress.xcodeproj \
+            -scheme VidPress \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/VidPress.xcarchive \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+
+      - name: Package VidPress-unsigned.ipa
+        run: |
+          rm -rf Payload && mkdir Payload
+          cp -R build/VidPress.xcarchive/Products/Applications/VidPress.app Payload/
+          ls Payload/VidPress.app/Frameworks
+          zip -qry VidPress-unsigned.ipa Payload
+          ls -lh VidPress-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VidPress-unsigned-ipa
+          path: VidPress-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: VidPress-unsigned.ipa
+          generate_release_notes: true

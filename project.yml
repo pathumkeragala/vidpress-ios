@@ -1,0 +1,117 @@
+name: VidPress
+options:
+  bundleIdPrefix: app.vidpress
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+
+targets:
+  VidPressCore:
+    type: framework
+    platform: iOS
+    sources:
+      - path: VidPressCore/Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vidpress.core
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
+        DEFINES_MODULE: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+
+  VidPressCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: VidPressCoreTests
+    dependencies:
+      - target: VidPressCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vidpress.core.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  VidPress:
+    type: application
+    platform: iOS
+    sources:
+      - path: VidPress
+    dependencies:
+      - target: VidPressCore
+      # Lines tagged "ffmpeg" are stripped by CI for the simulator compile check (no simulator slice is built).
+      - { framework: Frameworks/ffmpegkit.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libavcodec.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libavdevice.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libavfilter.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libavformat.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libavutil.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libswresample.xcframework, embed: true } # ffmpeg
+      - { framework: Frameworks/libswscale.xcframework, embed: true } # ffmpeg
+      - sdk: VideoToolbox.framework
+      - sdk: AudioToolbox.framework
+      - sdk: CoreMedia.framework
+      - sdk: libz.tbd
+      - sdk: libbz2.tbd
+      - sdk: libiconv.tbd
+      - sdk: libc++.tbd
+    info:
+      path: VidPress/Info.plist
+      properties:
+        CFBundleDisplayName: VidPress
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIRequiredDeviceCapabilities: [arm64]
+        NSPhotoLibraryAddUsageDescription: VidPress saves the videos you convert to your photo library.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: false
+        BGTaskSchedulerPermittedIdentifiers:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).transcode.*
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.vidpress.VidPress
+        PRODUCT_NAME: VidPress
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_BITCODE: NO
+        OTHER_LDFLAGS: ["$(inherited)", "-ObjC"]
+        CODE_SIGN_STYLE: Automatic
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/Frameworks"]
+
+schemes:
+  VidPress:
+    build:
+      targets:
+        VidPress: all
+    archive:
+      config: Release
+  VidPressCore:
+    build:
+      targets:
+        VidPressCore: all
+        VidPressCoreTests: [test]
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - VidPressCoreTests
