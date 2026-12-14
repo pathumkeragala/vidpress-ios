@@ -19,6 +19,17 @@ env:
   FFMPEGKIT_VARIANT: gpl
 
 jobs:
+  core-tests-linux:
+    name: Core unit tests (SwiftPM, Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: swift test
+        run: |
+          swift --version
+          swift test --parallel
+
   test:
     name: Unit tests (iOS Simulator)
     runs-on: macos-latest
