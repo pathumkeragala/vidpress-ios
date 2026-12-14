@@ -11,6 +11,7 @@ final class BackgroundTaskManager {
     private var backgroundTaskID: UIBackgroundTaskIdentifier = .invalid
     private var continuedTask: AnyObject?
     private var onExpiration: (() -> Void)?
+    private var title = ""
 
     static var taskIdentifierPrefix: String {
         (Bundle.main.bundleIdentifier ?? "app.vidpress") + ".transcode"
@@ -18,6 +19,7 @@ final class BackgroundTaskManager {
 
     func begin(title: String, onExpiration: @escaping () -> Void) {
         self.onExpiration = onExpiration
+        self.title = title
         backgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "VidPress conversion") { [weak self] in
             // Only cancel on expiry when no continued-processing task is covering us.
             guard let self else { return }
@@ -36,7 +38,7 @@ final class BackgroundTaskManager {
         if #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask {
             task.progress.totalUnitCount = 100
             task.progress.completedUnitCount = Int64((fraction * 100).rounded())
-            task.updateTitle(task.title, subtitle: subtitle)
+            task.updateTitle(title, subtitle: subtitle)
         }
         #endif
     }
