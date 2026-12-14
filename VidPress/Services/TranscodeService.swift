@@ -3,6 +3,9 @@ import Foundation
 import VidPressCore
 #if canImport(ffmpegkit)
 import ffmpegkit
+#elseif !targetEnvironment(simulator)
+// Device builds must link FFmpegKit; only the simulator compile check may build without it.
+#error("ffmpegkit module not found. Run scripts/build-ffmpegkit.sh before building for a device.")
 #endif
 
 struct TranscodeProgress: Sendable, Equatable {
