@@ -104,7 +104,7 @@ The native encoders (mpeg4, mpeg2video, wmv2, aac, mp2, wmav2, pcm_s16le) and th
 
 ## Install the unsigned IPA (sideloading)
 
-1. Download `VidPress-unsigned.ipa` from the latest [Release](https://github.com/pathumkeragala/vidpress-ios/releases), or from the `VidPress-unsigned-ipa` artifact of a green [Actions run](https://github.com/pathumkeragala/vidpress-ios/actions).
+1. Download `VidPress-unsigned.ipa` from the latest [Release](https://github.com/pathumkeragala/vidpress-ios/releases). You can also take it from the Artifacts of a green Codemagic build ([`codemagic.yaml`](codemagic.yaml)), or from the `VidPress-unsigned-ipa` artifact of a green GitHub [Actions run](https://github.com/pathumkeragala/vidpress-ios/actions).
 2. Sign and install it with an Apple ID:
    - **[Sideloadly](https://sideloadly.io)** (Windows/macOS): connect the iPhone, drop in the IPA, enter your Apple ID, and click Start.
    - **[AltStore](https://altstore.io)**: install AltServer on your computer, then open the IPA with AltStore on the phone.
@@ -129,7 +129,7 @@ xcodegen generate
 xcodebuild test -project VidPress.xcodeproj -scheme VidPressCore -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
-CI ([`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml)) runs the tests, builds FFmpegKitNext (cached on version + flags + Xcode), archives with `CODE_SIGNING_ALLOWED=NO`, and packages `Payload/VidPress.app` into `VidPress-unsigned.ipa`. On `v*` tags it also attaches the IPA to a GitHub Release.
+There are two equivalent CI pipelines. [`codemagic.yaml`](codemagic.yaml) runs on Codemagic's Apple Silicon Macs and is the one used for releases. GitHub Actions ([`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml)) depends on hosted macOS runner availability; it the tests, builds FFmpegKitNext (cached on version + flags + Xcode), archives with `CODE_SIGNING_ALLOWED=NO`, and packages `Payload/VidPress.app` into `VidPress-unsigned.ipa`. On `v*` tags it also attaches the IPA to a GitHub Release.
 
 ### CI on a self-hosted Mac
 
