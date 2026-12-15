@@ -131,6 +131,16 @@ xcodebuild test -project VidPress.xcodeproj -scheme VidPressCore -destination 'p
 
 CI ([`.github/workflows/build-ipa.yml`](.github/workflows/build-ipa.yml)) runs the tests, builds FFmpegKitNext (cached on version + flags + Xcode), archives with `CODE_SIGNING_ALLOWED=NO`, and packages `Payload/VidPress.app` into `VidPress-unsigned.ipa`. On `v*` tags it also attaches the IPA to a GitHub Release.
 
+### CI on a self-hosted Mac
+
+GitHub-hosted macOS runners can be scarce. To build on your own Mac instead:
+
+1. Install Xcode (with the iOS Simulator runtime) and [Homebrew](https://brew.sh). The workflow installs the brew packages it needs.
+2. Register the Mac under **Settings › Actions › Runners › New self-hosted runner** (macOS), and start it with `./run.sh` from a terminal, so it gets your PATH.
+3. Set the repository variable `MACOS_RUNNER` to `["self-hosted","macOS"]`. Delete the variable to go back to `macos-latest`.
+
+When `MACOS_RUNNER` is set, pull-request builds skip the macOS jobs, so code from forks never runs on your machine.
+
 ## License
 
 **GPL-3.0.** See [LICENSE](LICENSE). The bundled FFmpeg is built with `--enable-gpl` and links x264 and x265, which are GPL, so the whole app is distributed under the GPL-3.0.
