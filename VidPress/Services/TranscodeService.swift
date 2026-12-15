@@ -49,7 +49,8 @@ actor TranscodeService {
         var errorDescription: String? { "The FFmpeg engine isn't bundled in this build." }
     }
 
-    private var currentSessionId: Int?
+    /// One conversion runs at a time, so cancelling means cancelling all FFmpegKit sessions.
+    private var isFFmpegRunning = false
     private var currentExport: AVAssetExportSession?
     private var isCancelled = false
 
@@ -69,7 +70,7 @@ actor TranscodeService {
     func cancel() {
         isCancelled = true
         #if canImport(ffmpegkit)
-        if let id = currentSessionId { FFmpegKit.cancel(id) }
+        if isFFmpegRunning { FFmpegKit.cancel() }
         #endif
         currentExport?.cancelExport()
     }
@@ -85,7 +86,7 @@ actor TranscodeService {
         } else {
             await runFFmpeg(job, continuation: continuation)
         }
-        currentSessionId = nil
+        isFFmpegRunning = false
         currentExport = nil
     }
 
@@ -97,9 +98,14 @@ actor TranscodeService {
         #if canImport(ffmpegkit)
         let duration = max(job.source.duration, 0.001)
         let logTail = LogTail()
+        if isCancelled {
+            continuation.yield(.cancelled)
+            return
+        }
+        isFFmpegRunning = true
 
         let result: (success: Bool, cancelled: Bool) = await withCheckedContinuation { done in
-            let session = FFmpegKit.execute(withArgumentsAsync: args, withCompleteCallback: { session in
+            _ = FFmpegKit.execute(withArgumentsAsync: args, withCompleteCallback: { session in
                 let code = session?.getReturnCode()
                 done.resume(returning: (ReturnCode.isSuccess(code), ReturnCode.isCancel(code)))
             }, withLogCallback: { log in
@@ -111,10 +117,8 @@ actor TranscodeService {
                 continuation.yield(.progress(TranscodeProgress(fraction: fraction, processedSeconds: seconds,
                                                                speed: stats.getSpeed())))
             })
-            if let id = session?.getSessionId() {
-                Task { await self.setSession(id) }
-            }
         }
+        isFFmpegRunning = false
 
         if result.cancelled || isCancelled {
             try? FileManager.default.removeItem(at: job.outputURL)
@@ -128,13 +132,6 @@ actor TranscodeService {
         }
         #else
         continuation.yield(.failed(ServiceError.engineUnavailable.localizedDescription))
-        #endif
-    }
-
-    private func setSession(_ id: Int) {
-        currentSessionId = id
-        #if canImport(ffmpegkit)
-        if isCancelled { FFmpegKit.cancel(id) }
         #endif
     }
 
